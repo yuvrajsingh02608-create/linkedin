@@ -1,0 +1,11 @@
+Job Title: Senior Python Developer
+Location: India (Hybrid)
+
+About the Role:
+We are looking for a Senior Python Developer to design and build scalable backend services and APIs.
+
+Required Skills:
+- Python, Django, Django REST Framework (DRF)
+- PostgreSQL, Redis, Celery
+- Docker, Kubernetes, AWS, CI/CD
+- Git, Pytest, REST API design

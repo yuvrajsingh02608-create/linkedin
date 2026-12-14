@@ -1,0 +1,37 @@
+# Example public directory targets for GenericPageAdapter / PlaywrightAdapter.
+# All entries are disabled by default. Only enable public, permitted sites
+# whose robots.txt and Terms of Service allow automated access.
+# LinkedIn, licdn.com, and lnkd.in are hard-blocked in code and will always be refused.
+
+targets:
+  - name: "Example Public Developer Directory"
+    enabled: false
+    render_js: false
+    base_url: "https://directory.example.org"
+    search_url: "https://directory.example.org/search?q={query}&location={country}&page={page}"
+    max_pages: 2
+    selectors:
+      item: ".developer-card"
+      name: ".dev-name"
+      profile_link: "a.profile-url"
+      headline: ".dev-headline"
+      company: ".dev-company"
+      location: ".dev-location"
+      skills: ".dev-skill"
+      summary: ".dev-summary"
+
+  - name: "Example JS-Rendered Public Talent Board"
+    enabled: false
+    render_js: true
+    base_url: "https://js-board.example.org"
+    search_url: "https://js-board.example.org/profiles?q={query}&page={page}"
+    max_pages: 1
+    selectors:
+      item: ".profile-row"
+      name: "h3.name"
+      profile_link: "a.profile-link"
+      headline: "p.headline"
+      company: "span.company"
+      location: "span.location"
+      skills: ".tag"
+      summary: "p.bio"
