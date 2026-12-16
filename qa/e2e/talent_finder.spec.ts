@@ -1,6 +1,7 @@
 import { test, expect, Page } from "@playwright/test";
 import path from "path";
 import fs from "fs";
+import { registerAndLogin } from "./auth_helpers";
 
 const FIXTURES = path.resolve(__dirname, "../fixtures");
 const SCREENSHOTS = path.resolve(__dirname, "../screenshots");
@@ -32,10 +33,10 @@ function attachErrorListeners(page: Page) {
 
 test.describe("Talent Finder E2E", () => {
   test("full recruiter workflow with .txt, validation, sorting, marking, delete, and responsive layout", async ({ page }) => {
-    const { consoleErrors, failedRequests } = attachErrorListeners(page);
-
-    // 1. Open /jobs and assert empty state
+    // 1. Log in and open /jobs and assert empty state
     await page.setViewportSize({ width: 1280, height: 800 });
+    await registerAndLogin(page, "tf_main");
+    const { consoleErrors, failedRequests } = attachErrorListeners(page);
     await page.goto("/jobs");
     await expect(page.getByText("No searches yet. Click Find people to start.")).toBeVisible();
     await page.screenshot({ path: path.join(SCREENSHOTS, "01-jobs-empty.png"), fullPage: true });
@@ -226,8 +227,9 @@ test.describe("Talent Finder E2E", () => {
 
   for (const fixture of ["jd_valid.docx", "jd_valid.pdf"]) {
     test(`upload and process ${fixture} end-to-end`, async ({ page }) => {
-      const { consoleErrors, failedRequests } = attachErrorListeners(page);
       await page.setViewportSize({ width: 1280, height: 800 });
+      await registerAndLogin(page, "tf_doc");
+      const { consoleErrors, failedRequests } = attachErrorListeners(page);
       await page.goto("/jobs/new");
       await page.locator("#jd-file-input").setInputFiles(path.join(FIXTURES, fixture));
       await page.getByRole("button", { name: "Search Candidates" }).click();
@@ -255,8 +257,9 @@ test.describe("Talent Finder E2E", () => {
   }
 
   test("corrupt PDF shows Failed badge and clear error message without crashing", async ({ page }) => {
-    const { consoleErrors, failedRequests } = attachErrorListeners(page);
     await page.setViewportSize({ width: 1280, height: 800 });
+    await registerAndLogin(page, "tf_pdf_err");
+    const { consoleErrors, failedRequests } = attachErrorListeners(page);
     await page.goto("/jobs/new");
     await page.locator("#jd-file-input").setInputFiles(path.join(FIXTURES, "jd_fake_ext.pdf"));
     await page.getByRole("button", { name: "Search Candidates" }).click();

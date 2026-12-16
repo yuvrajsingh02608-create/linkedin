@@ -1,6 +1,18 @@
-import { useEffect, useRef } from "react";
+import { getMatchBand } from "./CandidatesTable";
+import { Badge, Button, SidePanel, Skeleton } from "./ui";
+import { IconExternalLink, IconX } from "./ui/Icons";
 
 const FALLBACK = "Not publicly available";
+
+function getInitials(name) {
+  const parts = String(name || "")
+    .trim()
+    .split(/\s+/)
+    .filter(Boolean);
+  if (!parts.length) return "?";
+  if (parts.length === 1) return parts[0].slice(0, 2).toUpperCase();
+  return (parts[0][0] + parts[parts.length - 1][0]).toUpperCase();
+}
 
 function ProfileField({ label, value }) {
   const hasValue = Boolean(value && String(value).trim());
@@ -15,133 +27,116 @@ function ProfileField({ label, value }) {
 }
 
 export default function ProfilePanel({ candidate, loading, onClose }) {
-  const panelRef = useRef(null);
-  const closeBtnRef = useRef(null);
-  const previousFocusRef = useRef(null);
-
-  useEffect(() => {
-    if (!candidate) return undefined;
-
-    previousFocusRef.current = document.activeElement;
-    closeBtnRef.current?.focus();
-
-    function handleKeyDown(e) {
-      if (e.key === "Escape") {
-        e.preventDefault();
-        onClose();
-        return;
-      }
-
-      if (e.key === "Tab" && panelRef.current) {
-        const focusable = panelRef.current.querySelectorAll(
-          'a[href], button:not([disabled]), input:not([disabled]), [tabindex]:not([tabindex="-1"])'
-        );
-        if (!focusable.length) return;
-        const first = focusable[0];
-        const last = focusable[focusable.length - 1];
-
-        if (e.shiftKey && document.activeElement === first) {
-          e.preventDefault();
-          last.focus();
-        } else if (!e.shiftKey && document.activeElement === last) {
-          e.preventDefault();
-          first.focus();
-        }
-      }
-    }
-
-    document.addEventListener("keydown", handleKeyDown);
-    return () => {
-      document.removeEventListener("keydown", handleKeyDown);
-      if (previousFocusRef.current && typeof previousFocusRef.current.focus === "function") {
-        previousFocusRef.current.focus();
-      }
-    };
-  }, [candidate, onClose]);
-
-  if (!candidate) return null;
-
-  const skills = Array.isArray(candidate.skills) ? candidate.skills : [];
+  const skills = Array.isArray(candidate?.skills) ? candidate.skills : [];
+  const score = Math.max(0, Math.min(100, Number(candidate?.match_percent) || 0));
+  const { band, label } = getMatchBand(score);
+  const isMock =
+    candidate?.source && String(candidate.source).toLowerCase().includes("mock");
 
   return (
-    <div
-      className="profile-panel-backdrop"
-      onClick={(e) => {
-        if (e.target === e.currentTarget) onClose();
-      }}
+    <SidePanel
+      open={Boolean(candidate)}
+      labelledBy="profile-panel-title"
+      onClose={onClose}
     >
-      <aside
-        ref={panelRef}
-        className="profile-panel"
-        role="dialog"
-        aria-modal="true"
-        aria-labelledby="profile-panel-title"
-      >
-        <div className="profile-panel-header">
-          <div>
-            <p className="profile-panel-kicker">Public Professional Profile</p>
-            <h3 id="profile-panel-title" className="profile-panel-title">
-              {candidate.name || FALLBACK}
-            </h3>
-          </div>
-          <button
-            ref={closeBtnRef}
-            type="button"
-            className="btn btn-secondary btn-sm"
-            onClick={onClose}
-            aria-label="Close profile panel"
-          >
-            Close
-          </button>
-        </div>
-
-        {loading ? (
-          <div className="loading-state">Loading profile...</div>
-        ) : (
-          <div className="profile-panel-body">
-            <div className="profile-match-banner">
-              <span>Match score</span>
-              <strong>{Number(candidate.match_percent).toFixed(1)}%</strong>
-            </div>
-
-            <dl className="profile-dl">
-              <ProfileField label="Headline" value={candidate.headline} />
-              <ProfileField label="Company" value={candidate.company} />
-              <ProfileField label="Location" value={candidate.location} />
-              <ProfileField label="Summary" value={candidate.summary} />
-              <ProfileField label="Source" value={candidate.source} />
-
-              <div className="profile-field">
-                <dt className="profile-field-label">Skills</dt>
-                <dd className="profile-field-value">
-                  {skills.length > 0 ? (
-                    <div className="skills-row">
-                      {skills.map((skill) => (
-                        <span key={skill} className="skill-chip">
-                          {skill}
-                        </span>
-                      ))}
-                    </div>
-                  ) : (
-                    <span className="profile-field-empty">{FALLBACK}</span>
-                  )}
-                </dd>
+      {candidate && (
+        <>
+          <div className="profile-panel-header">
+            <div className="profile-panel-identity">
+              <span className="initials-avatar" aria-hidden="true">
+                {getInitials(candidate.name)}
+              </span>
+              <div>
+                <p className="profile-panel-kicker">Public Professional Profile</p>
+                <h2 id="profile-panel-title" className="profile-panel-title">
+                  {candidate.name || FALLBACK}
+                </h2>
               </div>
-            </dl>
+            </div>
+            <Button
+              variant="secondary"
+              size="sm"
+              onClick={onClose}
+              aria-label="Close profile panel"
+            >
+              <IconX size={15} />
+              <span>Close</span>
+            </Button>
           </div>
-        )}
 
-        <div className="profile-panel-footer">
-          <a
-            href={candidate.profile_url}
-            target="_blank"
-            rel="noopener noreferrer"
-            className="btn btn-primary"
-          >
-            Open profile ↗
-          </a>
-        </div>
-      </aside>
-    </div>
+          {loading ? (
+            <div className="profile-panel-body">
+              <Skeleton rows={5} height={22} />
+            </div>
+          ) : (
+            <div className="profile-panel-body">
+              <div className="profile-match-banner">
+                <div className="profile-match-top">
+                  <span>Match score ({label})</span>
+                  <strong className={`match-pill match-pill-${band}`}>{score.toFixed(1)}%</strong>
+                </div>
+                <div className="match-bar-track match-bar-track-lg" aria-hidden="true">
+                  <div
+                    className={`match-bar-fill match-bar-${band}`}
+                    style={{ width: `${score}%` }}
+                  />
+                </div>
+              </div>
+
+              <dl className="profile-dl">
+                <ProfileField label="Headline" value={candidate.headline} />
+                <ProfileField label="Company" value={candidate.company} />
+                <ProfileField label="Location" value={candidate.location} />
+                <ProfileField label="Summary" value={candidate.summary} />
+
+                <div className="profile-field">
+                  <dt className="profile-field-label">Source</dt>
+                  <dd className="profile-field-value">
+                    {candidate.source ? (
+                      <span className="source-badge-row">
+                        <Badge tone={isMock ? "warning" : "info"}>
+                          {isMock ? "Demo data" : candidate.source}
+                        </Badge>
+                      </span>
+                    ) : (
+                      <span className="profile-field-empty">{FALLBACK}</span>
+                    )}
+                  </dd>
+                </div>
+
+                <div className="profile-field">
+                  <dt className="profile-field-label">Skills</dt>
+                  <dd className="profile-field-value">
+                    {skills.length > 0 ? (
+                      <div className="skills-row">
+                        {skills.map((skill) => (
+                          <span key={skill} className="skill-chip">
+                            {skill}
+                          </span>
+                        ))}
+                      </div>
+                    ) : (
+                      <span className="profile-field-empty">{FALLBACK}</span>
+                    )}
+                  </dd>
+                </div>
+              </dl>
+            </div>
+          )}
+
+          <div className="profile-panel-footer">
+            <a
+              href={candidate.profile_url}
+              target="_blank"
+              rel="noopener noreferrer"
+              className="btn btn-primary"
+            >
+              <span>Open profile</span>
+              <IconExternalLink size={14} />
+            </a>
+          </div>
+        </>
+      )}
+    </SidePanel>
   );
 }

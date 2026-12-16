@@ -1,12 +1,15 @@
 import os
 import tempfile
 from unittest.mock import patch
+from django.contrib.auth import get_user_model
 from django.core.files.uploadedfile import SimpleUploadedFile
 from django.test import override_settings
 from django.urls import reverse
 from rest_framework import status
 from rest_framework.test import APITestCase
 from finder.models import Candidate, Job
+
+User = get_user_model()
 
 
 @override_settings(
@@ -15,6 +18,9 @@ from finder.models import Candidate, Job
     CANDIDATE_SOURCE="mock",
 )
 class JobApiTests(APITestCase):
+    def setUp(self):
+        self.user = User.objects.create_user(username="recruiter", email="r@example.com", password="StrongPass123!")
+        self.client.force_authenticate(user=self.user)
     def test_create_job_valid_txt_and_list(self):
         jd_content = (
             b"Job Title: Senior Python Developer\n"
@@ -72,7 +78,7 @@ class JobApiTests(APITestCase):
 
     def test_delete_job_removes_db_and_file(self):
         uploaded = SimpleUploadedFile("jd.txt", b"Title: Dev\nPython", content_type="text/plain")
-        job = Job.objects.create(country="India", jd_file=uploaded, original_filename="jd.txt")
+        job = Job.objects.create(owner=self.user, country="India", jd_file=uploaded, original_filename="jd.txt")
         file_path = job.jd_file.path
         self.assertTrue(os.path.exists(file_path))
 
@@ -93,7 +99,7 @@ class JobApiTests(APITestCase):
 
     def test_candidates_filtering_ordering_and_patch_mark(self):
         uploaded = SimpleUploadedFile("jd.txt", b"Python", content_type="text/plain")
-        job = Job.objects.create(country="India", jd_file=uploaded, status=Job.STATUS_DONE)
+        job = Job.objects.create(owner=self.user, country="India", jd_file=uploaded, status=Job.STATUS_DONE)
         c1 = Candidate.objects.create(
             job=job,
             name="Alice",

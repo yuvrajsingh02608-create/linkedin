@@ -30,6 +30,23 @@ TITLE_PATTERNS = [
     re.compile(r"we\s+are\s+(?:looking|hiring)\s+for\s+(?:a|an)\s+([A-Z][A-Za-z0-9\s/\-&]{2,60})", re.IGNORECASE),
 ]
 
+LEADING_TITLE_FILLER_RE = re.compile(
+    r"^(?:experienced|talented|skilled|passionate|motivated|strong|dynamic)\s+",
+    re.IGNORECASE,
+)
+TRAILING_TITLE_CLAUSE_RE = re.compile(
+    r"\s+(?:to\s+(?:design|build|develop|join|lead|work|create|manage|help)|who\s+|with\s+\d+|with\s+experience|for\s+our|in\s+our).*$",
+    re.IGNORECASE,
+)
+
+
+def _clean_extracted_title(raw_title: str) -> str:
+    cleaned = raw_title.strip().split("\n")[0]
+    cleaned = re.split(r"\s{2,}|\|", cleaned)[0].strip(" .,-:#*")
+    cleaned = LEADING_TITLE_FILLER_RE.sub("", cleaned).strip()
+    cleaned = TRAILING_TITLE_CLAUSE_RE.sub("", cleaned).strip(" .,-:")
+    return cleaned
+
 
 def _extract_with_regex(jd_text: str) -> dict[str, Any]:
     """Fallback JD parser using regexes and a known-skills dictionary."""
@@ -39,14 +56,13 @@ def _extract_with_regex(jd_text: str) -> dict[str, Any]:
     for pattern in TITLE_PATTERNS:
         match = pattern.search(jd_text)
         if match:
-            candidate_title = match.group(1).strip().split("\n")[0]
-            candidate_title = re.split(r"\s{2,}|\|", candidate_title)[0].strip(" .,-:")
+            candidate_title = _clean_extracted_title(match.group(1))
             if 2 <= len(candidate_title) <= 80:
                 title = candidate_title
                 break
 
     if not title and lines:
-        first_line = lines[0].strip(" .,-:#*")
+        first_line = _clean_extracted_title(lines[0])
         if 2 <= len(first_line) <= 80:
             title = first_line
         else:

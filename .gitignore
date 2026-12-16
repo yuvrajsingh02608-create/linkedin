@@ -30,6 +30,7 @@ qa/screenshots/
 qa/test-results/
 qa/verify/
 qa/live_run/
+qa/ui/
 playwright-report/
 
 # OS

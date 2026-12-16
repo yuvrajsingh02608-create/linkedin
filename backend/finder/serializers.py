@@ -36,8 +36,12 @@ class JobDetailSerializer(serializers.ModelSerializer):
             "skills",
             "error_message",
             "source_log",
+            "search_query",
+            "linkedin_search_url",
+            "google_search_url",
             "created_at",
         ]
+        read_only_fields = fields
 
 
 class JobCreateSerializer(serializers.ModelSerializer):
@@ -79,6 +83,7 @@ class JobCreateSerializer(serializers.ModelSerializer):
         base_name = os.path.basename(uploaded_file.name or "job_description")
         safe_display_name = get_valid_filename(base_name)[:255] or "job_description"
         return Job.objects.create(
+            owner=validated_data["owner"],
             country=validated_data["country"],
             jd_file=uploaded_file,
             original_filename=safe_display_name,
@@ -119,3 +124,16 @@ class CandidateMarkSerializer(serializers.ModelSerializer):
     class Meta:
         model = Candidate
         fields = ["id", "marked"]
+
+
+MANUAL_SOURCE_LABEL = "Manual (LinkedIn link)"
+
+
+class ManualCandidateInputSerializer(serializers.Serializer):
+    profile_url = serializers.CharField(max_length=500)
+    name = serializers.CharField(max_length=255)
+    headline = serializers.CharField(max_length=500, required=False, allow_blank=True, default="")
+    company = serializers.CharField(max_length=255, required=False, allow_blank=True, default="")
+    location = serializers.CharField(max_length=255, required=False, allow_blank=True, default="")
+    skills = serializers.JSONField(required=False, default=list)
+    summary = serializers.CharField(required=False, allow_blank=True, default="")

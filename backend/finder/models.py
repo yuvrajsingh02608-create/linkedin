@@ -1,5 +1,6 @@
 import os
 import uuid
+from django.conf import settings
 from django.db import models
 
 
@@ -23,6 +24,11 @@ class Job(models.Model):
         (STATUS_FAILED, "Failed"),
     ]
 
+    owner = models.ForeignKey(
+        settings.AUTH_USER_MODEL,
+        related_name="jobs",
+        on_delete=models.CASCADE,
+    )
     title = models.CharField(max_length=255, blank=True)
     country = models.CharField(max_length=100)
     jd_file = models.FileField(upload_to=jd_upload_path)
@@ -32,6 +38,9 @@ class Job(models.Model):
     status = models.CharField(max_length=20, choices=STATUS_CHOICES, default=STATUS_PENDING)
     error_message = models.TextField(blank=True)
     source_log = models.JSONField(default=dict, blank=True)
+    search_query = models.CharField(max_length=500, blank=True, default="")
+    linkedin_search_url = models.URLField(max_length=1000, blank=True, default="")
+    google_search_url = models.URLField(max_length=1000, blank=True, default="")
     created_at = models.DateTimeField(auto_now_add=True)
 
     class Meta:

@@ -10,6 +10,8 @@ targets:
     base_url: "https://directory.example.org"
     search_url: "https://directory.example.org/search?q={query}&location={country}&page={page}"
     max_pages: 2
+    location_filter: ["India", "Delhi", "Mumbai", "Bengaluru", "Hyderabad", "Pune"]
+    keep_unknown_location: true
     selectors:
       item: ".developer-card"
       name: ".dev-name"

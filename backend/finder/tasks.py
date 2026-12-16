@@ -5,6 +5,11 @@ from django.conf import settings
 from django.db import transaction
 from .models import Candidate, Job
 from .services.jd_parser import parse_jd
+from .services.link_builder import (
+    build_google_search_url,
+    build_linkedin_search_url,
+    build_search_query,
+)
 from .services.profile_sanitizer import ProfileSanitizer
 from .services.scoring import compute_match_percent
 from .services.sources import get_candidate_source
@@ -38,7 +43,20 @@ def process_job(self, job_id: int) -> None:
         job.jd_text = jd_text
         job.title = title[:255]
         job.skills = skills
-        job.save(update_fields=["jd_text", "title", "skills"])
+        search_query = build_search_query(job.title, job.skills, job.country)
+        job.search_query = search_query[:500]
+        job.linkedin_search_url = build_linkedin_search_url(search_query)[:1000]
+        job.google_search_url = build_google_search_url(search_query)[:1000]
+        job.save(
+            update_fields=[
+                "jd_text",
+                "title",
+                "skills",
+                "search_query",
+                "linkedin_search_url",
+                "google_search_url",
+            ]
+        )
 
         source_name = (
             getattr(settings, "CANDIDATE_SOURCE", None)

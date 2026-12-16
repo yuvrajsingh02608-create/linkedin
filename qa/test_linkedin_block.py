@@ -15,6 +15,7 @@ os.environ.setdefault("DJANGO_SETTINGS_MODULE", "talent_finder.settings")
 import django
 django.setup()
 
+from django.contrib.auth import get_user_model
 from django.core.files.uploadedfile import SimpleUploadedFile
 from django.test import override_settings
 from finder.models import Candidate, Job
@@ -79,8 +80,9 @@ def test_03_csv_linkedin_profile_url_is_stored_as_text_only_and_never_fetched():
                 with patch("urllib.request.urlopen", side_effect=_fail_on_network), \
                      patch("requests.Session.request", side_effect=_fail_on_network), \
                      patch("httpx.Client.request", side_effect=_fail_on_network):
+                    user, _ = get_user_model().objects.get_or_create(username="block_test_u")
                     jd = SimpleUploadedFile("jd.txt", b"Title: Python Dev\nPython", content_type="text/plain")
-                    job = Job.objects.create(country="India", jd_file=jd, original_filename="jd.txt")
+                    job = Job.objects.create(owner=user, country="India", jd_file=jd, original_filename="jd.txt")
                     process_job(job.id)
                     job.refresh_from_db()
                     assert job.status == Job.STATUS_DONE
@@ -112,8 +114,9 @@ def test_04_api_source_without_key_fails_clearly_and_does_not_scrape():
             with patch("urllib.request.urlopen", side_effect=_fail_on_network), \
                  patch("requests.Session.request", side_effect=_fail_on_network), \
                  patch("httpx.Client.request", side_effect=_fail_on_network):
+                user, _ = get_user_model().objects.get_or_create(username="block_test_u")
                 jd = SimpleUploadedFile("jd.txt", b"Title: Python Dev\nPython", content_type="text/plain")
-                job = Job.objects.create(country="India", jd_file=jd, original_filename="jd.txt")
+                job = Job.objects.create(owner=user, country="India", jd_file=jd, original_filename="jd.txt")
                 process_job(job.id)
                 job.refresh_from_db()
                 assert job.status == Job.STATUS_FAILED
@@ -121,3 +124,14 @@ def test_04_api_source_without_key_fails_clearly_and_does_not_scrape():
                 assert outbound_calls == []
                 job.jd_file.delete(save=False)
                 job.delete()
+
+
+def test_05_preflight_scrape_refuses_blocklisted_domain_with_zero_requests():
+    from io import StringIO
+    from django.core.management import call_command
+    from django.core.management.base import CommandError
+
+    with patch("requests.get") as mock_get:
+        with pytest.raises(CommandError, match="Refused blocklisted domain"):
+            call_command("preflight_scrape", "https://www.linkedin.com/in/someone", stderr=StringIO())
+        mock_get.assert_not_called()

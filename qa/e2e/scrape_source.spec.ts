@@ -1,5 +1,6 @@
 import { test, expect } from "@playwright/test";
 import path from "node:path";
+import { registerAndLogin } from "./auth_helpers";
 
 const FIXTURES = path.resolve(__dirname, "../fixtures");
 const SCREENSHOTS = path.resolve(__dirname, "../screenshots");
@@ -8,6 +9,7 @@ test("scrape source end-to-end with local fixture HTTP server and Source details
   test.skip(process.env.RUN_SCRAPE_E2E !== "1", "Runs in scrape-mode stage of qa/run_all.sh");
 
   await page.setViewportSize({ width: 1280, height: 800 });
+  await registerAndLogin(page, "scrape_e2e");
   await page.goto("/jobs/new");
   await page.locator("#jd-file-input").setInputFiles(path.join(FIXTURES, "jd_valid.txt"));
   await page.getByRole("button", { name: "Search Candidates" }).click();

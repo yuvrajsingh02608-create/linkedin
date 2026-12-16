@@ -12,6 +12,7 @@ BACKEND_PID=""
 FRONTEND_PID=""
 FIXTURE_PID=""
 SCRAPE_YAML=""
+ENV_BACKUP=""
 
 cleanup() {
   for pid in "$BACKEND_PID" "$FRONTEND_PID" "$FIXTURE_PID"; do
@@ -22,8 +23,16 @@ cleanup() {
   if [[ -n "$SCRAPE_YAML" ]] && [[ -f "$SCRAPE_YAML" ]]; then
     rm -f "$SCRAPE_YAML"
   fi
+  if [[ -n "$ENV_BACKUP" ]] && [[ -f "$ENV_BACKUP" ]]; then
+    mv "$ENV_BACKUP" "$ROOT_DIR/.env"
+  fi
 }
 trap cleanup EXIT
+
+if [[ -f "$ROOT_DIR/.env" ]]; then
+  ENV_BACKUP="$ROOT_DIR/.env.qa_bak"
+  mv "$ROOT_DIR/.env" "$ENV_BACKUP"
+fi
 
 echo "=== Stage 1: Backend static & unit checks ==="
 cd "$BACKEND_DIR"
@@ -43,7 +52,7 @@ cd "$BACKEND_DIR"
 rm -f db.sqlite3
 rm -rf media/jds
 "$PYTHON" manage.py migrate --noinput
-"$PYTHON" manage.py runserver 8000 --noreload > "$QA_DIR/backend_qa.log" 2>&1 &
+DEBUG=True CANDIDATE_SOURCE=mock "$PYTHON" manage.py runserver 8000 --noreload > "$QA_DIR/backend_qa.log" 2>&1 &
 BACKEND_PID=$!
 
 cd "$FRONTEND_DIR"
@@ -61,7 +70,7 @@ cd "$ROOT_DIR"
 "$PYTEST" "$QA_DIR/test_live_api.py" -v
 
 cd "$QA_DIR"
-npx playwright test e2e/talent_finder.spec.ts e2e/network_audit.spec.ts
+npx playwright test e2e/auth_flow.spec.ts e2e/talent_finder.spec.ts e2e/network_audit.spec.ts e2e/linkedin_assist.spec.ts e2e/ui_visual_a1y.spec.ts
 
 echo "=== Stage 5: Playwright E2E (ScrapeSource with local fixture HTTP server) ==="
 kill "$BACKEND_PID" || true
@@ -105,7 +114,7 @@ targets:
 EOF
 
 cd "$BACKEND_DIR"
-CANDIDATE_SOURCE=scrape SCRAPE_TARGETS_PATH="$SCRAPE_YAML" SCRAPER_RATE_LIMIT_SECONDS=0 SCRAPER_ENABLE_GITHUB=False \
+DEBUG=True CANDIDATE_SOURCE=scrape SCRAPE_TARGETS_PATH="$SCRAPE_YAML" SCRAPER_RATE_LIMIT_SECONDS=0 SCRAPER_ENABLE_GITHUB=False \
   "$PYTHON" manage.py runserver 8000 --noreload >> "$QA_DIR/backend_qa.log" 2>&1 &
 BACKEND_PID=$!
 

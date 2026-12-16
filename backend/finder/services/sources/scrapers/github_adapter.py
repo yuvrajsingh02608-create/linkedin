@@ -2,6 +2,7 @@ import json
 import os
 from urllib.parse import quote_plus
 from django.conf import settings
+from finder.services.link_builder import build_linkedin_search_url, normalize_profile_url
 from .safety import RequestCapReachedError, RobotsDisallowedError, SafeHttpClient
 
 
@@ -81,14 +82,47 @@ class GitHubAdapter:
                 except Exception:
                     pass
 
+                linkedin_url = ""
+                blog = (profile.get("blog") or "").strip()
+                if "linkedin.com/in/" in blog.lower():
+                    try:
+                        linkedin_url = normalize_profile_url(blog if blog.startswith("http") else f"https://{blog}")
+                    except ValueError:
+                        linkedin_url = ""
+
+                if not linkedin_url:
+                    try:
+                        social_res = self.client.get(
+                            f"https://api.github.com/users/{login}/social_accounts",
+                            headers=self._headers(),
+                            check_robots=False,
+                        )
+                        for acct in json.loads(social_res.text):
+                            acct_url = (acct.get("url") or "").strip()
+                            if "linkedin.com/in/" in acct_url.lower():
+                                try:
+                                    linkedin_url = normalize_profile_url(acct_url)
+                                    break
+                                except ValueError:
+                                    continue
+                    except RequestCapReachedError:
+                        raise
+                    except Exception:
+                        pass
+
                 bio = (profile.get("bio") or "").strip()
+                display_name = (profile.get("name") or login).strip()
+                loc = (profile.get("location") or "").strip()
+                fallback_linkedin_url = build_linkedin_search_url(
+                    " ".join(part for part in [display_name, loc or country] if part)
+                )
                 candidates.append(
                     {
-                        "name": (profile.get("name") or login).strip(),
-                        "profile_url": profile.get("html_url") or f"https://github.com/{login}",
+                        "name": display_name,
+                        "profile_url": linkedin_url or fallback_linkedin_url,
                         "headline": bio[:120] if bio else f"{title or 'Developer'} on GitHub",
                         "company": (profile.get("company") or "").lstrip("@").strip(),
-                        "location": (profile.get("location") or "").strip(),
+                        "location": loc,
                         "skills": langs,
                         "summary": bio[:300],
                         "source": self.name,

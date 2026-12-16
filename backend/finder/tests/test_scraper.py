@@ -8,10 +8,13 @@ from io import StringIO
 from unittest.mock import patch
 
 import responses
+from django.contrib.auth import get_user_model
 from django.core.cache import cache
 from django.core.files.uploadedfile import SimpleUploadedFile
 from django.core.management import call_command
 from django.test import TestCase, override_settings
+
+User = get_user_model()
 from finder.models import Candidate, Job
 from finder.services.sources.scrape_source import ScrapeSource, merge_duplicate_candidates
 from finder.services.sources.scrapers.generic_adapter import GenericPageAdapter
@@ -205,6 +208,12 @@ class ScraperTests(TestCase):
             json=[{"language": "Python"}, {"language": "TypeScript"}],
             status=200,
         )
+        responses.add(
+            responses.GET,
+            "https://api.github.com/users/ananyadev/social_accounts",
+            json=[{"provider": "linkedin", "url": "https://www.linkedin.com/in/ananya-verma/?trk=gh"}],
+            status=200,
+        )
 
         client = SafeHttpClient(allowed_domains={"api.github.com"}, rate_limit_seconds=0, use_cache=False)
         adapter = GitHubAdapter(client=client, token="test-token")
@@ -212,6 +221,7 @@ class ScraperTests(TestCase):
 
         self.assertEqual(stats["found"], 1)
         self.assertEqual(found[0]["name"], "Ananya Verma")
+        self.assertEqual(found[0]["profile_url"], "https://www.linkedin.com/in/ananya-verma")
         self.assertEqual(found[0]["company"], "CloudScale")
         self.assertEqual(found[0]["skills"], ["Python", "TypeScript"])
         self.assertEqual(found[0]["source"], "GitHub")
@@ -307,8 +317,9 @@ class ScraperTests(TestCase):
                 SCRAPER_RATE_LIMIT_SECONDS=0,
                 ANTHROPIC_API_KEY="",
             ):
+                user = User.objects.create_user(username="scrape_u", password="StrongPass123!")
                 jd = SimpleUploadedFile("jd.txt", b"Title: Python Engineer\nPython", content_type="text/plain")
-                job = Job.objects.create(country="India", jd_file=jd, original_filename="jd.txt")
+                job = Job.objects.create(owner=user, country="India", jd_file=jd, original_filename="jd.txt")
                 process_job(job.id)
                 job.refresh_from_db()
 
@@ -340,3 +351,53 @@ class ScraperTests(TestCase):
             self.assertNotIn("linkedin.com", search_url)
             self.assertNotIn("licdn.com", base_url)
             self.assertNotIn("lnkd.in", base_url)
+
+    def test_location_filter_and_keep_unknown_location(self):
+        base_target = {
+            "name": "LocTest",
+            "enabled": True,
+            "base_url": "https://directory.example.org",
+            "location_filter": ["India", "Bengaluru", "Mumbai"],
+            "keep_unknown_location": True,
+        }
+        sample_candidates = [
+            {"name": "A", "profile_url": "https://directory.example.org/a", "location": "Bengaluru, India"},
+            {"name": "B", "profile_url": "https://directory.example.org/b", "location": "Berlin, Germany"},
+            {"name": "C", "profile_url": "https://directory.example.org/c", "location": ""},
+        ]
+
+        # keep_unknown_location = True -> keeps A and C (2 kept, 1 dropped, 1 unknown)
+        adapter_keep = GenericPageAdapter(target=base_target)
+        kept_list, stats_keep = adapter_keep._apply_location_filter(sample_candidates)
+        self.assertEqual([c["name"] for c in kept_list], ["A", "C"])
+        self.assertEqual(stats_keep["kept"], 2)
+        self.assertEqual(stats_keep["dropped_by_location"], 1)
+        self.assertEqual(stats_keep["unknown_location"], 1)
+
+        # keep_unknown_location = False -> keeps only A (1 kept, 2 dropped, 1 unknown)
+        target_strict = dict(base_target, keep_unknown_location=False)
+        adapter_strict = GenericPageAdapter(target=target_strict)
+        strict_list, stats_strict = adapter_strict._apply_location_filter(sample_candidates)
+        self.assertEqual([c["name"] for c in strict_list], ["A"])
+        self.assertEqual(stats_strict["kept"], 1)
+        self.assertEqual(stats_strict["dropped_by_location"], 2)
+        self.assertEqual(stats_strict["unknown_location"], 1)
+
+        # ScrapeSource records these counts in source_log
+        class MockLocAdapter:
+            name = "LocTest"
+            def search(self, title, skills, country):
+                return kept_list, {
+                    "found": len(kept_list),
+                    "kept": stats_keep["kept"],
+                    "dropped_by_location": stats_keep["dropped_by_location"],
+                    "unknown_location": stats_keep["unknown_location"],
+                    "skipped_by_robots": 0,
+                    "errors": [],
+                }
+
+        src = ScrapeSource(adapters=[MockLocAdapter()])
+        src.search("Python", ["Python"], "India")
+        self.assertEqual(src.last_source_log["LocTest"]["kept"], 2)
+        self.assertEqual(src.last_source_log["LocTest"]["dropped_by_location"], 1)
+        self.assertEqual(src.last_source_log["LocTest"]["unknown_location"], 1)

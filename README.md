@@ -181,8 +181,21 @@ When `CANDIDATE_SOURCE=scrape`, Talent Finder uses [ScrapeSource](backend/finder
 3. **PlaywrightAdapter** (`playwright_adapter.py`): Optional headless browser adapter used only when a target has `render_js: true`.
 
 ### Adding a New Public Site
-1. Add an entry under `targets:` in [scrape_targets.yaml](backend/scrape_targets.yaml) with `enabled: true`, `base_url`, `search_url`, `max_pages`, and CSS `selectors`.
+1. Add an entry under `targets:` in [scrape_targets.yaml](backend/scrape_targets.yaml) with `enabled: true`, `base_url`, `search_url`, `max_pages`, optional `location_filter` / `keep_unknown_location`, and CSS `selectors`.
 2. Ensure the site's `robots.txt` and Terms of Service permit automated access.
+
+### Preflight a Site Before Scraping
+Always follow this order before enabling any new site:
+1. **Preflight** (checks blocklist, `robots.txt`, login/CAPTCHA walls, Terms/Privacy links, and PII warnings in at most 3 requests):
+   ```bash
+   python manage.py preflight_scrape https://example.org/search --save-html /tmp/page.html
+   ```
+2. **Read the site's Terms of Service and Privacy Policy** yourself using the printed links.
+3. **Test CSS selectors offline** against the saved HTML (masks emails/phones via `ProfileSanitizer`):
+   ```bash
+   python manage.py preflight_scrape --html /tmp/page.html --target "Example Public Developer Directory"
+   ```
+4. **Run the live scrape** only after confirming `robots.txt`, terms, and selectors look clean.
 
 ### Safety, `robots.txt`, Rate Limits & LinkedIn Block
 Enforced in [safety.py](backend/finder/services/sources/scrapers/safety.py):
@@ -210,3 +223,47 @@ Enforced in [safety.py](backend/finder/services/sources/scrapers/safety.py):
   ```
 - **Git Pre-Commit Hook**: `.git/hooks/pre-commit` runs backend tests, LinkedIn refusal tests, and the frontend build before every commit.
 - **GitHub Actions CI**: [.github/workflows/qa.yml](.github/workflows/qa.yml) runs `./qa/run_all.sh` on every `push` and `pull_request`.
+
+---
+
+## LinkedIn Assist (Manual, Link-Only)
+
+Talent Finder **never** connects to, scrapes, or automates logins against LinkedIn. The **LinkedIn assist** workflow is 100% manual and browser-driven:
+
+1. **Search links**: After `process_job` extracts the job title, top 4 skills, and country, [link_builder.py](backend/finder/services/link_builder.py) builds plain-text search URLs (`linkedin_search_url` and `google_search_url`).
+2. **Open in your own browser**: On the Results page, the **Find on LinkedIn** panel lets you edit the boolean query and open LinkedIn or Google in your own browser tab (`rel="noopener noreferrer"`), or copy the search text.
+3. **Add profiles manually**: Use **Add profile** (single form) or **Paste several** (`name | profile URL | headline | skills` with preview) to save public profile links you found yourself. Tracking parameters are stripped, duplicates are rejected, [ProfileSanitizer](backend/finder/services/profile_sanitizer.py) removes any emails/phones/HTML, and `match_percent` is scored locally with zero outbound network calls.
+
+---
+
+## Authentication
+
+Talent Finder uses **Django session authentication** with **CSRF protection** (`HttpOnly`, `SameSite=Lax` cookies; `Secure` when `DEBUG=False`). Every job and candidate belongs to its `owner`, and users can only view, edit, or delete their own data.
+
+### Creating the First Admin / User
+- Run Django's interactive `createsuperuser` command (no default passwords are ever hardcoded):
+  ```bash
+  cd backend
+  source .venv/bin/activate
+  python manage.py createsuperuser
+  ```
+- Self-registration (`/register`) is controlled by `ALLOW_REGISTRATION` in `.env` (default `True`). Set `ALLOW_REGISTRATION=False` to disable public sign-ups.
+
+### Brute-Force Lockout
+- Login attempts are rate-limited to **5 failed attempts per 15 minutes** per username and per IP address (returning HTTP `429`). A successful login resets the counter.
+
+### Production Notes
+- Set `DEBUG=False` in `.env`.
+- Set a strong, random `SECRET_KEY` (never use the dev fallback).
+- Serve behind **HTTPS** so `SESSION_COOKIE_SECURE` and `CSRF_COOKIE_SECURE` (`not DEBUG`) protect cookies in transit.
+- Configure `ALLOWED_HOSTS`, `CORS_ALLOWED_ORIGINS`, and `CSRF_TRUSTED_ORIGINS` for your production domain.
+
+
+## UI and design system
+
+The frontend uses a self-contained design system in `frontend/src/styles/tokens.css` with zero external font CDNs, analytics, or icon CDNs:
+
+- **Tokens (`frontend/src/styles/tokens.css`)**: CSS custom properties for light and dark themes (`prefers-color-scheme` + `[data-theme="light" | "dark"]`), a 4 px spacing scale (`--space-1` through `--space-12`), radii, shadows, system font stack (`--font-sans`, `--font-mono`), z-index layers, and reduced-motion support (`prefers-reduced-motion`).
+- **Theme & Toasts**: `ThemeContext` remembers the user's light/dark choice in memory with a safe `try/catch` `sessionStorage` fallback; `ToastContext` provides `aria-live="polite"` notifications.
+- **Contrast verification**: Run `node frontend/src/styles/contrast-check.mjs` to verify all foreground/background token pairs meet WCAG AA (`>= 4.5:1` for text, `>= 3:1` for UI borders) in both themes.
+- **Reusable primitives (`frontend/src/components/ui/`)**: `Button`, `Input`, `Select`, `FileDropzone`, `Card`, `Badge`, `Table`, `Modal`, `SidePanel`, `Tabs`, `Toast`, `Skeleton`, `EmptyState`, `Spinner`, `Tooltip`, `ConfirmDialog`, and inline SVG `Icons`.

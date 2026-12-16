@@ -23,6 +23,14 @@ HITS=$(grep -rnEIi \
   "$ROOT_DIR/backend" "$ROOT_DIR/frontend" \
   | grep -v 'BLOCKED_DOMAINS = ("linkedin.com", "licdn.com", "lnkd.in")' \
   | grep -v "finder/tests/test_scraper.py:" \
+  | grep -v "finder/tests/test_preflight.py:87:" \
+  | grep -v "finder/tests/test_auth.py:211:" \
+  | grep -v "finder/tests/test_linkedin_assist.py:" \
+  | grep -v "finder/services/link_builder.py:" \
+  | grep -v "finder/services/sources/scrapers/github_adapter.py:87:" \
+  | grep -v "finder/services/sources/scrapers/github_adapter.py:102:" \
+  | grep -v "frontend/src/components/LinkedInAssistPanel.jsx:" \
+  | grep -v "frontend/src/components/AddProfilePanel.jsx:" \
   | grep -v "scrape_targets.yaml:4:#" || true)
 
 if [[ -n "$HITS" ]]; then

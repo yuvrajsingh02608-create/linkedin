@@ -14,6 +14,7 @@ os.environ.setdefault("DJANGO_SETTINGS_MODULE", "talent_finder.settings")
 import django
 django.setup()
 
+from django.contrib.auth import get_user_model
 from django.core.cache import cache
 from django.core.files.uploadedfile import SimpleUploadedFile
 from django.test import override_settings
@@ -95,11 +96,13 @@ class _LocalAuditHandler(http.server.BaseHTTPRequestHandler):
 
 def main() -> None:
     cache.clear()
+    User = get_user_model()
+    audit_user, _ = User.objects.get_or_create(username="audit_runner")
     with tempfile.TemporaryDirectory() as tmp_media:
         # 1. MockSource
         with override_settings(MEDIA_ROOT=tmp_media, CANDIDATE_SOURCE="mock", ANTHROPIC_API_KEY=""):
             f1 = SimpleUploadedFile("jd_mock.txt", b"Job Title: Python Dev\nPython, Django", content_type="text/plain")
-            j1 = Job.objects.create(country="India", jd_file=f1, original_filename="jd_mock.txt")
+            j1 = Job.objects.create(owner=audit_user, country="India", jd_file=f1, original_filename="jd_mock.txt")
             process_job(j1.id)
             assert Job.objects.get(pk=j1.id).status == Job.STATUS_DONE
             j1.jd_file.delete(save=False)
@@ -121,7 +124,7 @@ def main() -> None:
                 ANTHROPIC_API_KEY="",
             ):
                 f2 = SimpleUploadedFile("jd_csv.txt", b"Job Title: Python Dev\nPython, Django", content_type="text/plain")
-                j2 = Job.objects.create(country="India", jd_file=f2, original_filename="jd_csv.txt")
+                j2 = Job.objects.create(owner=audit_user, country="India", jd_file=f2, original_filename="jd_csv.txt")
                 process_job(j2.id)
                 assert Job.objects.get(pk=j2.id).status == Job.STATUS_DONE
                 j2.jd_file.delete(save=False)

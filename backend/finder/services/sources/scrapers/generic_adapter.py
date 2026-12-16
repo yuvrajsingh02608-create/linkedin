@@ -56,8 +56,56 @@ class GenericPageAdapter:
             )
         return results
 
+    def _apply_location_filter(self, candidates: list[dict]) -> tuple[list[dict], dict]:
+        keywords = [
+            str(k).strip().lower()
+            for k in (self.target.get("location_filter") or [])
+            if str(k).strip()
+        ]
+        keep_unknown = bool(self.target.get("keep_unknown_location", True))
+
+        if not keywords:
+            unknown = sum(1 for c in candidates if not (c.get("location") or "").strip())
+            return candidates, {
+                "kept": len(candidates),
+                "dropped_by_location": 0,
+                "unknown_location": unknown,
+            }
+
+        kept_list: list[dict] = []
+        dropped = 0
+        unknown = 0
+        for cand in candidates:
+            loc = (cand.get("location") or "").strip()
+            if not loc:
+                unknown += 1
+                if keep_unknown:
+                    kept_list.append(cand)
+                else:
+                    dropped += 1
+                continue
+
+            loc_lower = loc.lower()
+            if any(kw in loc_lower for kw in keywords):
+                kept_list.append(cand)
+            else:
+                dropped += 1
+
+        return kept_list, {
+            "kept": len(kept_list),
+            "dropped_by_location": dropped,
+            "unknown_location": unknown,
+        }
+
     def search(self, title: str, skills: list[str], country: str) -> tuple[list[dict], dict]:
-        stats = {"found": 0, "skipped_by_robots": 0, "errors": []}
+        stats = {
+            "found": 0,
+            "kept": 0,
+            "dropped_by_location": 0,
+            "unknown_location": 0,
+            "skipped_by_robots": 0,
+            "errors": [],
+        }
         candidates: list[dict] = []
 
         base_url = self.target.get("base_url", "")
@@ -84,6 +132,8 @@ class GenericPageAdapter:
                 stats["errors"].append(str(exc))
                 break
 
-        stats["found"] = len(candidates)
+        filtered, loc_stats = self._apply_location_filter(candidates)
+        stats.update(loc_stats)
+        stats["found"] = len(filtered)
         stats["skipped_by_robots"] = self.client.skipped_by_robots
-        return candidates, stats
+        return filtered, stats

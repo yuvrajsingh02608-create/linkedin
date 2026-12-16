@@ -1,10 +1,13 @@
 import os
 import tempfile
 from unittest.mock import patch
+from django.contrib.auth import get_user_model
 from django.core.files.uploadedfile import SimpleUploadedFile
 from django.test import TestCase, override_settings
 from finder.models import Candidate, Job
 from finder.tasks import process_job
+
+User = get_user_model()
 
 
 @override_settings(
@@ -14,6 +17,9 @@ from finder.tasks import process_job
     ANTHROPIC_API_KEY="",
 )
 class ProcessJobTaskTests(TestCase):
+    def setUp(self):
+        self.user = User.objects.create_user(username="task_u", email="t@example.com", password="StrongPass123!")
+
     def test_process_job_with_mock_source(self):
         jd_bytes = (
             b"Job Title: Full Stack Engineer\n"
@@ -22,6 +28,7 @@ class ProcessJobTaskTests(TestCase):
         )
         uploaded = SimpleUploadedFile("fullstack.txt", jd_bytes, content_type="text/plain")
         job = Job.objects.create(
+            owner=self.user,
             country="India",
             jd_file=uploaded,
             original_filename="fullstack.txt",
@@ -46,6 +53,7 @@ class ProcessJobTaskTests(TestCase):
     def test_process_job_failure_sets_failed_status(self):
         uploaded = SimpleUploadedFile("whitespace.txt", b"   \n  ", content_type="text/plain")
         job = Job.objects.create(
+            owner=self.user,
             country="India",
             jd_file=uploaded,
             original_filename="whitespace.txt",
@@ -68,7 +76,7 @@ class ProcessJobTaskTests(TestCase):
 
         try:
             uploaded = SimpleUploadedFile("jd.txt", b"Title: Python Dev\nPython, Docker", content_type="text/plain")
-            job = Job.objects.create(country="India", jd_file=uploaded, original_filename="jd.txt")
+            job = Job.objects.create(owner=self.user, country="India", jd_file=uploaded, original_filename="jd.txt")
             with override_settings(CANDIDATE_SOURCE="csv", CANDIDATE_CSV_PATH=csv_path):
                 process_job(job.id)
             job.refresh_from_db()
@@ -86,7 +94,7 @@ class ProcessJobTaskTests(TestCase):
 
     def test_process_job_with_api_source_sanitizes_extra_fields(self):
         uploaded = SimpleUploadedFile("jd.txt", b"Title: Backend Engineer\nPython", content_type="text/plain")
-        job = Job.objects.create(country="India", jd_file=uploaded, original_filename="jd.txt")
+        job = Job.objects.create(owner=self.user, country="India", jd_file=uploaded, original_filename="jd.txt")
 
         mock_api_results = [
             {

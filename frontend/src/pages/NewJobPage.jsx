@@ -1,6 +1,9 @@
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { useNavigate } from "react-router-dom";
 import { createJob } from "../api";
+import { Button, Card, FileDropzone, Select } from "../components/ui";
+import { IconArrowLeft, IconSearch } from "../components/ui/Icons";
+import { useToast } from "../context/ToastContext";
 
 const COUNTRIES = [
   "India",
@@ -21,11 +24,16 @@ const MAX_FILE_SIZE_BYTES = 5 * 1024 * 1024; // 5 MB
 
 export default function NewJobPage() {
   const navigate = useNavigate();
+  const { showToast } = useToast();
   const [country, setCountry] = useState("India");
   const [jdFile, setJdFile] = useState(null);
   const [validationError, setValidationError] = useState("");
   const [serverError, setServerError] = useState("");
   const [submitting, setSubmitting] = useState(false);
+
+  useEffect(() => {
+    document.title = "New Search · Talent Finder";
+  }, []);
 
   function validateFile(file) {
     if (!file) {
@@ -45,8 +53,7 @@ export default function NewJobPage() {
     return "";
   }
 
-  function handleFileChange(e) {
-    const file = e.target.files?.[0] || null;
+  function handleFileSelect(file) {
     setJdFile(file);
     setServerError("");
     if (file) {
@@ -58,6 +65,7 @@ export default function NewJobPage() {
 
   async function handleSubmit(e) {
     e.preventDefault();
+    if (submitting) return;
     setServerError("");
 
     const fileErr = validateFile(jdFile);
@@ -69,6 +77,7 @@ export default function NewJobPage() {
     setSubmitting(true);
     try {
       await createJob({ country, jdFile });
+      showToast({ type: "success", message: "Search started. Extracting skills and matching candidates..." });
       navigate("/jobs");
     } catch (err) {
       const data = err.response?.data;
@@ -85,76 +94,89 @@ export default function NewJobPage() {
   }
 
   return (
-    <section className="page-card page-card-narrow">
+    <Card narrow>
       <div className="page-header">
         <div>
-          <h2 className="page-title">Find People</h2>
+          <h1 className="page-title">Find People</h1>
           <p className="page-subtitle">
             Upload a job description and choose the target country.
           </p>
         </div>
-        <button
-          type="button"
-          className="btn btn-secondary"
-          onClick={() => navigate("/jobs")}
-        >
-          Back to searches
-        </button>
+        <Button variant="secondary" onClick={() => navigate("/jobs")}>
+          <IconArrowLeft size={15} />
+          <span>Back to searches</span>
+        </Button>
       </div>
 
       <form onSubmit={handleSubmit} className="form-stack" noValidate>
-        <div className="form-field">
-          <label htmlFor="country-select" className="form-label">
-            Country
-          </label>
-          <select
+        <div className="step-block">
+          <div className="step-heading">
+            <span className="step-num">1</span>
+            <span>Target location</span>
+          </div>
+          <Select
             id="country-select"
-            className="form-control"
+            label="Country"
+            options={COUNTRIES}
             value={country}
             onChange={(e) => setCountry(e.target.value)}
             disabled={submitting}
-          >
-            {COUNTRIES.map((c) => (
-              <option key={c} value={c}>
-                {c}
-              </option>
-            ))}
-          </select>
+            searchable
+            searchPlaceholder="Search country..."
+          />
         </div>
 
-        <div className="form-field">
-          <label htmlFor="jd-file-input" className="form-label">
-            Job Description File
-          </label>
-          <input
+        <div className="step-block">
+          <div className="step-heading">
+            <span className="step-num">2</span>
+            <span>Job description</span>
+          </div>
+          <FileDropzone
             id="jd-file-input"
-            type="file"
+            label="Job Description File"
             accept=".pdf,.docx,.txt"
-            className="form-control-file"
-            onChange={handleFileChange}
+            helpText="Accepted formats: .pdf, .docx, .txt (max 5 MB)."
+            file={jdFile}
+            error={validationError}
             disabled={submitting}
+            onFileSelect={handleFileSelect}
+            onClear={() => {
+              setJdFile(null);
+              setValidationError("");
+              setServerError("");
+            }}
           />
-          <p className="form-help">Accepted formats: .pdf, .docx, .txt (max 5 MB).</p>
-          {jdFile && !validationError && (
-            <p className="form-file-meta">
-              Selected: <strong>{jdFile.name}</strong> ({(jdFile.size / 1024).toFixed(1)} KB)
-            </p>
+        </div>
+
+        <div aria-live="polite">
+          {validationError && (
+            <div className="alert alert-error" role="alert">
+              {validationError}
+            </div>
+          )}
+          {serverError && (
+            <div className="alert alert-error" role="alert">
+              {serverError}
+            </div>
           )}
         </div>
 
-        {validationError && <div className="alert alert-error">{validationError}</div>}
-        {serverError && <div className="alert alert-error">{serverError}</div>}
+        <div className="what-next-box">
+          <h2 className="what-next-title">What happens next</h2>
+          <ol className="what-next-list">
+            <li>We read the job description and extract the role title and key skills.</li>
+            <li>The configured candidate source searches for matching public profiles.</li>
+            <li>Each person is scored from 0–100% based on skill overlap and role match.</li>
+          </ol>
+        </div>
 
         <div className="form-actions">
-          <button
-            type="submit"
-            className="btn btn-primary"
-            disabled={submitting || Boolean(validationError)}
-          >
-            {submitting ? "Submitting..." : "Search Candidates"}
-          </button>
+          <Button type="submit" variant="primary" loading={submitting}>
+            <IconSearch size={15} />
+            <span>{submitting ? "Uploading & Starting..." : "Search Candidates"}</span>
+          </Button>
         </div>
       </form>
-    </section>
+    </Card>
   );
 }

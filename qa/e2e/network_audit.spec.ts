@@ -1,6 +1,7 @@
 import { test, expect } from "@playwright/test";
 import fs from "fs";
 import path from "path";
+import { registerAndLogin } from "./auth_helpers";
 
 const FIXTURES = path.resolve(__dirname, "../fixtures");
 const AUDIT_FILE = path.resolve(__dirname, "../network_audit.txt");
@@ -19,6 +20,7 @@ test("record all browser request hostnames during full user journey", async ({ p
     }
   });
 
+  await registerAndLogin(page, "net_audit");
   await page.goto("/jobs");
   await page.getByRole("button", { name: "Find people" }).click();
   await page.locator("#jd-file-input").setInputFiles(path.join(FIXTURES, "jd_valid.txt"));

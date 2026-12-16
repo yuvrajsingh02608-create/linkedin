@@ -107,6 +107,9 @@ class ScrapeSource(CandidateSource):
                 all_candidates.extend(found)
                 source_log[adapter_name] = {
                     "found": int(stats.get("found", len(found))),
+                    "kept": int(stats.get("kept", len(found))),
+                    "dropped_by_location": int(stats.get("dropped_by_location", 0)),
+                    "unknown_location": int(stats.get("unknown_location", 0)),
                     "skipped_by_robots": int(stats.get("skipped_by_robots", 0)),
                     "errors": list(stats.get("errors") or []),
                 }
